@@ -15,8 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-DEFAULT_SKILL_ID = "amzn1.ask.skill.e0eea847-602a-4ce9-bcb5-bb89b07736fc"
-
+DEFAULT_SKILL_ID ="amzn1.ask.skill.e0eea847-602a-4ce9-bcb5-bb89b07736fc"
 
 def deploy_via_ask_cli(skill_id: str, model_file: Path) -> bool:
     """Deploys interaction model using the official Amazon ASK CLI if installed."""
