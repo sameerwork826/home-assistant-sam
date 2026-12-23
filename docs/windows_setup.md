@@ -42,7 +42,7 @@ BROKER_API_URL=https://<YOUR-CLOUD-DOMAIN>
 BROKER_WS_URL=wss://<YOUR-CLOUD-DOMAIN>/ws/agent
 
 # Must match AGENT_AUTH_TOKEN configured on the Cloud Broker
-AGENT_AUTH_TOKEN=your-random-32-character-secret-token
+AGENT_AUTH_TOKEN=<same private token configured in Render>
 
 # Identifier for this machine
 AGENT_ID=windows-laptop-primary
@@ -57,6 +57,10 @@ APPROVED_WEBSITES=google=https://www.google.com,youtube=https://www.youtube.com,
 # Shutdown cancellation safety buffer (seconds)
 SHUTDOWN_DELAY_SECONDS=60
 ```
+
+## Packaged Windows Agent
+
+The standalone Windows build is distributed as a folder containing `AlexaWindowsController.exe` and its runtime files. Extract the folder, copy `.env.example` to `.env` beside the executable, and configure `BROKER_API_URL`, `BROKER_WS_URL`, and `AGENT_AUTH_TOKEN` before launching it. The agent token must match the value configured in Render. The package does not include a `.env` file or production credentials; keep your configured `.env` private.
 
 ---
 

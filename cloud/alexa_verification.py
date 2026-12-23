@@ -12,7 +12,7 @@ import base64
 import datetime
 import json
 import logging
-from typing import Dict, Optional
+from typing import Dict
 from urllib.parse import urlparse
 
 import httpx
@@ -39,7 +39,7 @@ def validate_cert_url(cert_url: str) -> bool:
         parsed = urlparse(cert_url)
         if parsed.scheme.lower() != "https":
             return False
-        if parsed.hostname and parsed.hostname.lower() != "s3.amazonaws.com":
+        if not parsed.hostname or parsed.hostname.lower() != "s3.amazonaws.com":
             return False
         if parsed.port and parsed.port != 443:
             return False
@@ -69,8 +69,12 @@ def verify_certificate_properties(cert: x509.Certificate) -> None:
     now = datetime.datetime.now(datetime.timezone.utc)
 
     # Check dates
-    not_before = getattr(cert, "not_valid_before_utc", cert.not_valid_before.replace(tzinfo=datetime.timezone.utc))
-    not_after = getattr(cert, "not_valid_after_utc", cert.not_valid_after.replace(tzinfo=datetime.timezone.utc))
+    not_before = getattr(cert, "not_valid_before_utc", None)
+    if not_before is None:
+        not_before = cert.not_valid_before.replace(tzinfo=datetime.timezone.utc)
+    not_after = getattr(cert, "not_valid_after_utc", None)
+    if not_after is None:
+        not_after = cert.not_valid_after.replace(tzinfo=datetime.timezone.utc)
 
     if not (not_before <= now <= not_after):
         raise ValueError("Certificate is not within its validity date range")
@@ -124,21 +128,22 @@ def verify_request_timestamp(timestamp_str: str, max_drift_seconds: int = 150) -
 async def verify_alexa_request(
     request: Request,
     raw_body: bytes,
-    expected_skill_id: Optional[str] = None,
-    enforce_signature: bool = True
+    expected_skill_id: str,
 ) -> dict:
     """
     Complete verification entry point. Returns parsed JSON dict if valid,
     or raises HTTPException(400) if invalid.
     """
+    if not expected_skill_id.strip():
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Alexa Skill ID is not configured",
+        )
+
     try:
         data = json.loads(raw_body)
     except Exception:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON body")
-
-    if not enforce_signature:
-        # Development / test mode bypass
-        return data
 
     cert_url = request.headers.get("SignatureCertChainUrl")
     signature = request.headers.get("Signature")
@@ -165,21 +170,23 @@ async def verify_alexa_request(
 
     # Verify timestamp from request body
     req_timestamp = data.get("request", {}).get("timestamp")
-    if req_timestamp:
-        try:
-            verify_request_timestamp(req_timestamp)
-        except Exception as ex:
-            logger.warning(f"Alexa timestamp check failed: {ex}")
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ex))
-
-    # Verify skill ID if configured
-    if expected_skill_id:
-        skill_id = (
-            data.get("session", {}).get("application", {}).get("applicationId")
-            or data.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
+    if not isinstance(req_timestamp, str) or not req_timestamp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing required Alexa request timestamp",
         )
-        if skill_id != expected_skill_id:
-            logger.warning(f"Skill ID mismatch: got {skill_id}, expected {expected_skill_id}")
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Application ID mismatch")
+    try:
+        verify_request_timestamp(req_timestamp)
+    except Exception as ex:
+        logger.warning(f"Alexa timestamp check failed: {ex}")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ex))
+
+    skill_id = (
+        data.get("session", {}).get("application", {}).get("applicationId")
+        or data.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
+    )
+    if skill_id != expected_skill_id:
+        logger.warning("Alexa Skill ID mismatch.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Application ID mismatch")
 
     return data

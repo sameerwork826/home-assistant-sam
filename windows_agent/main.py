@@ -73,8 +73,8 @@ async def run_agent() -> None:
     logger.info("=" * 60)
     logger.info("Starting Windows Command Agent")
     logger.info(f"Agent ID: {config.agent_id}")
-    logger.info(f"Broker WS: {config.broker_ws_url}")
-    logger.info(f"Broker API: {config.broker_api_url}")
+    logger.info("Broker WebSocket endpoint configured.")
+    logger.info("Broker API endpoint configured.")
     logger.info("=" * 60)
 
     # Session inspection

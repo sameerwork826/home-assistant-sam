@@ -136,24 +136,24 @@ class AgentApiClient:
     async def connect_and_listen_ws(self) -> None:
         """Connects to the broker WebSocket and listens for incoming commands."""
         import inspect
-        import urllib.parse
+        from urllib.parse import parse_qsl, urlsplit
 
         ws_url = self.config.broker_ws_url.rstrip("/")
-
-        # Append query params as reliable universal fallback across proxies / tunnels
-        delim = "&" if "?" in ws_url else "?"
-        query_params = urllib.parse.urlencode({
-            "token": self.config.auth_token,
-            "agent_id": self.config.agent_id,
-        })
-        connect_url = f"{ws_url}{delim}{query_params}"
+        parsed_url = urlsplit(ws_url)
+        if parsed_url.username or parsed_url.password:
+            raise ValueError("BROKER_WS_URL must not contain embedded credentials")
+        if any(
+            name.casefold() in {"token", "auth_token", "access_token", "authorization"}
+            for name, _ in parse_qsl(parsed_url.query, keep_blank_values=True)
+        ):
+            raise ValueError("BROKER_WS_URL must not contain authentication query parameters")
 
         headers = [
             ("Authorization", f"Bearer {self.config.auth_token}"),
             ("X-Agent-ID", self.config.agent_id),
         ]
 
-        logger.info(f"Connecting to broker at: {ws_url}")
+        logger.info("Connecting to broker via WebSocket.")
 
         # Detect websockets library parameter compatibility
         sig = inspect.signature(websockets.connect)
@@ -167,7 +167,7 @@ class AgentApiClient:
         elif "extra_headers" in sig.parameters:
             connect_kwargs["extra_headers"] = headers
 
-        async with websockets.connect(connect_url, **connect_kwargs) as ws:
+        async with websockets.connect(ws_url, **connect_kwargs) as ws:
             self.ws_connection = ws
             self._reconnect_delay = 1.0  # Reset backoff on successful connection
             logger.info("Connected successfully to Cloud Command Broker via WebSocket.")
@@ -231,7 +231,7 @@ class AgentApiClient:
             except Exception as ex:
                 if "Connect call failed" in str(ex) or "refused" in str(ex).lower():
                     logger.info(
-                        f"Broker not reachable at {self.config.broker_ws_url}. Waiting for broker to start... (Retrying in {int(self._reconnect_delay)}s)"
+                        f"Broker not reachable. Waiting for broker to start... (Retrying in {int(self._reconnect_delay)}s)"
                     )
                 else:
                     logger.warning(

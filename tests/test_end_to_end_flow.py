@@ -10,21 +10,34 @@ import json
 import time
 import pytest
 from httpx import AsyncClient, ASGITransport
-from cloud.app import app, get_services
-from cloud.config import CloudConfig
+from cloud.app import app
 from cloud.models import CommandStatus
+
+TEST_AGENT_TOKEN = "integration-agent-token-with-strong-length"
+TEST_SKILL_ID = "amzn1.ask.skill.test-skill-1234"
+TEST_DASHBOARD_USERNAME = "integration-operator"
+TEST_DASHBOARD_PASSWORD = "integration-dashboard-password-long"
 
 
 @pytest.fixture(autouse=True)
 def override_test_settings(monkeypatch, tmp_path):
-    """Sets test environment variables for the FastAPI app."""
+    """Uses explicit test settings and mocks only the verified Alexa boundary."""
     test_db_file = str(tmp_path / "test_flow.db")
-    monkeypatch.setenv("ALEXA_VERIFY_SIGNATURE", "false")
-    monkeypatch.setenv("AGENT_AUTH_TOKEN", "integration-test-secret-token-32chars")
+    monkeypatch.setenv("ALEXA_VERIFY_SIGNATURE", "true")
+    monkeypatch.setenv("ALEXA_SKILL_ID", TEST_SKILL_ID)
+    monkeypatch.setenv("AGENT_AUTH_TOKEN", TEST_AGENT_TOKEN)
+    monkeypatch.setenv("DASHBOARD_USERNAME", TEST_DASHBOARD_USERNAME)
+    monkeypatch.setenv("DASHBOARD_PASSWORD", TEST_DASHBOARD_PASSWORD)
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{test_db_file}")
 
     import cloud.config
     import cloud.app
+
+    async def verified_test_payload(request, raw_body, expected_skill_id):
+        assert expected_skill_id == TEST_SKILL_ID
+        return json.loads(raw_body)
+
+    monkeypatch.setattr(cloud.app, "verify_alexa_request", verified_test_payload)
     cloud.config._config_instance = None
     cloud.app._db = None
     cloud.app._queue_manager = None
@@ -45,7 +58,7 @@ async def test_end_to_end_alexa_command_flow(mock_executor):
     """
     transport = ASGITransport(app=app)
     headers = {
-        "Authorization": "Bearer integration-test-secret-token-32chars",
+        "Authorization": f"Bearer {TEST_AGENT_TOKEN}",
         "X-Agent-ID": "windows-laptop-primary",
     }
 
@@ -103,7 +116,10 @@ async def test_end_to_end_alexa_command_flow(mock_executor):
         assert report_res.status_code == 200
 
         # Step 5: Verify status in database
-        status_res = await client.get(f"/api/v1/commands/{execution_id}")
+        status_res = await client.get(
+            f"/api/v1/commands/{execution_id}",
+            auth=(TEST_DASHBOARD_USERNAME, TEST_DASHBOARD_PASSWORD),
+        )
         assert status_res.status_code == 200
         cmd_record = status_res.json()
         assert cmd_record["status"] == "succeeded"
@@ -119,7 +135,7 @@ async def test_rapid_command_succession_no_cooldown(mock_executor):
     """
     transport = ASGITransport(app=app)
     headers = {
-        "Authorization": "Bearer integration-test-secret-token-32chars",
+        "Authorization": f"Bearer {TEST_AGENT_TOKEN}",
         "X-Agent-ID": "windows-laptop-primary",
     }
 
@@ -176,3 +192,61 @@ async def test_rapid_command_succession_no_cooldown(mock_executor):
         total_elapsed = time.perf_counter() - start_time
         # All 4 operations executed in well under 5 seconds! (Proof of no 60-second limit)
         assert total_elapsed < 5.0, f"Execution took {total_elapsed}s, expected < 5.0s"
+
+
+@pytest.mark.asyncio
+async def test_history_and_diagnostics_require_dashboard_auth():
+    transport = ASGITransport(app=app)
+    agent_headers = {
+        "Authorization": f"Bearer {TEST_AGENT_TOKEN}",
+        "X-Agent-ID": "windows-laptop-primary",
+    }
+
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for path in ["/api/v1/commands", "/api/v1/agents", "/dashboard"]:
+            unauthenticated = await client.get(path)
+            assert unauthenticated.status_code == 401
+
+        queued = await client.post(
+            "/api/v1/commands/enqueue",
+            json={
+                "command_id": "open_chrome",
+                "parameters": {},
+                "agent_id": "windows-laptop-primary",
+            },
+            headers=agent_headers,
+        )
+        assert queued.status_code == 200
+        execution_id = queued.json()["execution_id"]
+
+        unauthorized_status = await client.get(
+            f"/api/v1/commands/{execution_id}"
+        )
+        assert unauthorized_status.status_code == 401
+
+        dashboard_auth = (TEST_DASHBOARD_USERNAME, TEST_DASHBOARD_PASSWORD)
+        history = await client.get("/api/v1/commands", auth=dashboard_auth)
+        status_response = await client.get(
+            f"/api/v1/commands/{execution_id}", auth=dashboard_auth
+        )
+        agents = await client.get("/api/v1/agents", auth=dashboard_auth)
+        dashboard = await client.get("/dashboard", auth=dashboard_auth)
+
+        assert history.status_code == 200
+        assert status_response.status_code == 200
+        assert status_response.json()["execution_id"] == execution_id
+        assert agents.status_code == 200
+        assert dashboard.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_api_does_not_allow_cross_origin_browser_access():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/health",
+            headers={"Origin": "https://untrusted.example"},
+        )
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers

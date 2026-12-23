@@ -79,7 +79,7 @@ def verify_agent_token(
 
     expected = config.agent_auth_token
     # Constant-time comparison to prevent timing attacks
-    if not secrets.compare_digest(token, expected):
+    if not secrets.compare_digest(token.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid authentication token"
@@ -102,8 +102,14 @@ def verify_dashboard_auth(
             headers={"WWW-Authenticate": "Basic"}
         )
 
-    correct_user = secrets.compare_digest(credentials.username, config.dashboard_username)
-    correct_pass = secrets.compare_digest(credentials.password, config.dashboard_password)
+    correct_user = secrets.compare_digest(
+        credentials.username.encode("utf-8"),
+        config.dashboard_username.encode("utf-8"),
+    )
+    correct_pass = secrets.compare_digest(
+        credentials.password.encode("utf-8"),
+        config.dashboard_password.encode("utf-8"),
+    )
 
     if not (correct_user and correct_pass):
         raise HTTPException(

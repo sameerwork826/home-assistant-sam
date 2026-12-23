@@ -4,17 +4,22 @@ Ensures secure, structured logging with secret masking and file rotation support
 """
 
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Optional
 
 # Pattern to identify and mask sensitive tokens in logs
 SENSITIVE_PATTERNS = [
-    re.compile(r"(Bearer\s+)[A-Za-z0-9_\-\.]{8,}", re.IGNORECASE),
-    re.compile(r"(token=)[A-Za-z0-9_\-\.]{8,}", re.IGNORECASE),
-    re.compile(r"(AUTH_TOKEN=)[A-Za-z0-9_\-\.]{8,}", re.IGNORECASE),
-    re.compile(r"(password=)[^\s&,]+", re.IGNORECASE),
+    re.compile(r"(Bearer\s+)[^\s,;]+", re.IGNORECASE),
+    re.compile(
+        r"((?:authorization|auth)\s*[:=]\s*(?:Bearer\s+)?)[^\s,;]+",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"((?:access_token|auth_token|token|password|secret|api_key)\s*[:=]\s*)"
+        r"[^&\s,;]+",
+        re.IGNORECASE,
+    ),
 ]
 
 
@@ -23,27 +28,23 @@ class SensitiveDataFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
-            masked_msg = record.msg
+            if isinstance(record.args, dict):
+                record.args = {
+                    key: (
+                        "[REDACTED]"
+                        if any(
+                            term in str(key).casefold()
+                            for term in ("token", "password", "secret", "auth", "key")
+                        )
+                        else value
+                    )
+                    for key, value in record.args.items()
+                }
+            masked_msg = record.getMessage()
             for pattern in SENSITIVE_PATTERNS:
                 masked_msg = pattern.sub(r"\1[REDACTED]", masked_msg)
             record.msg = masked_msg
-
-        if record.args:
-            if isinstance(record.args, dict):
-                cleaned_args = {}
-                for k, v in record.args.items():
-                    if any(term in k.lower() for term in ["token", "password", "secret", "auth", "key"]):
-                        cleaned_args[k] = "[REDACTED]"
-                    else:
-                        cleaned_args[k] = v
-                record.args = cleaned_args
-            elif isinstance(record.args, tuple):
-                record.args = tuple(
-                    "[REDACTED]" if isinstance(arg, str) and any(
-                        term in arg.lower() for term in ["token=", "password=", "secret="]
-                    ) else arg
-                    for arg in record.args
-                )
+            record.args = ()
         return True
 
 

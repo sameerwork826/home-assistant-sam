@@ -52,14 +52,23 @@ Render natively supports WebSockets and custom domains:
    * **Start Command**: `uvicorn cloud.app:app --host 0.0.0.0 --port $PORT`
    * **Instance Type**: `Free` or `Starter` ($7/mo keeps the service continuously awake).
 5. In the **Environment Variables** section, add:
-   * `AGENT_AUTH_TOKEN`: *(your secure 32+ char token)*
-   * `ALEXA_SKILL_ID`: `amzn1.ask.skill.xxxxxxxx`
-   * `ALEXA_VERIFY_SIGNATURE`: `true`
-   * `DASHBOARD_USERNAME`: `admin`
-   * `DASHBOARD_PASSWORD`: *(your secure dashboard password)*
+   * `AGENT_AUTH_TOKEN`: a private, cryptographically random token of at least 32 characters. Configure the exact same token in the Windows Agent's private `.env`.
+   * `ALEXA_SKILL_ID`: the exact Skill ID from the Alexa Developer Console.
+   * `ALEXA_VERIFY_SIGNATURE`: `true` (required; the service refuses to start if set to `false`).
+   * `DASHBOARD_USERNAME`: a unique username (the default `admin` is rejected).
+   * `DASHBOARD_PASSWORD`: a private password of at least 16 characters.
+   * `DATABASE_URL`: optional for first startup; see the SQLite persistence note below before relying on command history.
 6. Click **Deploy Web Service**.
 7. Once deployed, copy your Render URL (e.g. `https://alexa-windows-broker.onrender.com`).
 8. In the Alexa Developer Console, enter: `https://alexa-windows-broker.onrender.com/alexa`.
+
+### Render Configuration Safety
+
+The checked-in Render blueprint contains development settings for values that must be private or enabled for production. Do not rely on those values. Set or verify the security variables above in the Render dashboard before deploying. The application fails closed if required credentials are missing, use known development defaults, or signature verification is disabled. A future blueprint sync must not reapply the development values.
+
+### SQLite Persistence
+
+The broker currently uses SQLite only; it does not implement a PostgreSQL driver. If `DATABASE_URL` is unset, it writes to a SQLite file in the service's working directory. Render's standard service filesystem is not persistent across all restarts and deploys. For durable history, attach a Render persistent disk and set `DATABASE_URL` to a SQLite path on its mount, for example `sqlite:////var/data/command_broker.db` when the disk is mounted at `/var/data`. Do not set a PostgreSQL URL until a PostgreSQL database adapter is implemented.
 
 ---
 
@@ -76,8 +85,13 @@ The repository includes a ready-to-use `Dockerfile`.
    docker run -d \
      -p 8000:8000 \
      --name alexa-broker \
-     -e AGENT_AUTH_TOKEN="your-secure-token-here" \
+     -e AGENT_AUTH_TOKEN="$AGENT_AUTH_TOKEN" \
+     -e ALEXA_SKILL_ID="$ALEXA_SKILL_ID" \
      -e ALEXA_VERIFY_SIGNATURE="true" \
+     -e DASHBOARD_USERNAME="$DASHBOARD_USERNAME" \
+     -e DASHBOARD_PASSWORD="$DASHBOARD_PASSWORD" \
+     -e DATABASE_URL="$DATABASE_URL" \
      alexa-windows-broker
    ```
+   Supply these values through your deployment secret manager; do not put production credentials in shell history or source control. `DATABASE_URL` must be a SQLite path unless a database adapter is added.
 3. Use a reverse proxy (Caddy, Nginx, or AWS Application Load Balancer) with a Let's Encrypt SSL certificate for HTTPS termination.

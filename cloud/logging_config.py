@@ -4,22 +4,41 @@ Logging configuration for Cloud Command Broker.
 
 import logging
 import re
-from typing import Optional
 
 SENSITIVE_PATTERNS = [
-    re.compile(r"(Bearer\s+)[A-Za-z0-9_\-\.]{8,}", re.IGNORECASE),
-    re.compile(r"(token=)[A-Za-z0-9_\-\.]{8,}", re.IGNORECASE),
-    re.compile(r"(password=)[^\s&,]+", re.IGNORECASE),
+    re.compile(r"(Bearer\s+)[^\s,;]+", re.IGNORECASE),
+    re.compile(
+        r"((?:authorization|auth)\s*[:=]\s*(?:Bearer\s+)?)[^\s,;]+",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"((?:access_token|auth_token|token|password|secret|api_key)\s*[:=]\s*)"
+        r"[^&\s,;]+",
+        re.IGNORECASE,
+    ),
 ]
 
 
 class CloudSensitiveFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
-            masked = record.msg
+            if isinstance(record.args, dict):
+                record.args = {
+                    key: (
+                        "[REDACTED]"
+                        if any(
+                            term in str(key).casefold()
+                            for term in ("token", "password", "secret", "auth", "key")
+                        )
+                        else value
+                    )
+                    for key, value in record.args.items()
+                }
+            masked = record.getMessage()
             for pat in SENSITIVE_PATTERNS:
                 masked = pat.sub(r"\1[REDACTED]", masked)
             record.msg = masked
+            record.args = ()
         return True
 
 

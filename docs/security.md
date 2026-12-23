@@ -10,13 +10,15 @@ Controlling a personal Windows computer remotely requires rigorous defense-in-de
 | :--- | :--- | :--- |
 | **Arbitrary Remote Code Execution (RCE)** | Attacker sends malicious shell command (e.g. `rmdir /s /q C:\`) | **Strict Predefined Allowlist**: The agent only executes hard-coded functions registered in `command_registry.py`. No raw command strings or shell input are ever accepted. Subprocesses are invoked with `shell=False`. |
 | **Command Injection via Parameters** | Malicious arguments in slots (e.g. `youtube; calc.exe`) | **Strict Allowlist & Sanitization**: Website opening accepts only approved keys matching `APPROVED_WEBSITES`. Arbitrary URLs or shell metacharacters are rejected. |
-| **Unauthorized Broker Access** | Port scanner attempts to enqueue commands | **Token Authentication**: Agent and administrative endpoints require a high-entropy secret bearer token compared using `secrets.compare_digest` to prevent timing attacks. |
-| **Forged Alexa Requests** | Attacker sends fake HTTP POST to `/alexa` endpoint | **Amazon ASK Cryptographic Verification**: Verifies `SignatureCertChainUrl` (must be `s3.amazonaws.com` on port 443 with path prefix `/echo.api/`), validates certificate Subject Alternative Name (`echo-api.amazon.com`), and validates RSA-SHA256 signature against raw HTTP request bytes. |
-| **Replay Attacks** | Re-transmitting previously recorded requests | **Timestamp Window Check**: Alexa requests must have a timestamp within 150 seconds of current UTC time. Command records enforce a 30-second TTL. |
+| **Unauthorized Broker Access** | Port scanner attempts to enqueue commands or impersonate the agent | **Required Credentials**: The cloud service and Windows Agent require the same high-entropy bearer token (at least 32 characters); known development defaults are rejected. REST and WebSocket authentication use constant-time token comparison. |
+| **Forged Alexa Requests** | Attacker sends fake HTTP POST to `/alexa` endpoint | **Mandatory Amazon ASK Verification**: Signature verification cannot be disabled. The service verifies the certificate URL and SAN, validates the RSA-SHA256 signature, enforces the configured Skill ID, and requires a valid timestamp. |
+| **Replay Attacks** | Re-transmitting previously recorded requests | **Required Timestamp Window**: Alexa requests must have a timestamp within 150 seconds of current UTC time. Command records enforce a 30-second TTL. |
+| **Command History Disclosure** | Unauthenticated caller reads execution records or agent diagnostics | **Dashboard Authentication**: Command history, command status, agent diagnostics, and the dashboard require configured HTTP Basic credentials. |
+| **Cross-Origin Browser Access** | An untrusted site attempts credentialed access to the broker | **No CORS Middleware**: The dashboard is same-origin and the Alexa and Windows Agent clients do not require browser CORS access. |
 | **Accidental Destructive Execution** | Ambiguous voice request triggers shutdown | **Two-Step Confirmation**: Shutdown and restart commands require explicit verbal confirmation ("Are you sure you want to shut down? Say yes to confirm"). |
 | **Accidental Duplicate Execution** | Network drops causing client to retry POST request | **Idempotency Keys**: Commands track idempotency keys. Repeated submissions within the validity window return the existing command result without re-executing. |
 | **Credential Leakage in Logs** | Secrets accidentally printed to stdout or log files | **Sensitive Data Filter**: `SensitiveDataFilter` scrubs bearer tokens, passwords, and secrets from console and file logs. |
-| **Denial of Service / Flooding** | Rapid spamming of API endpoints | **Sliding Window Rate Limiter**: Limits requests per IP (120 req/min) without restricting legitimate burst usage. |
+| **Denial of Service / Flooding** | Rapid spamming of authenticated command enqueue requests | **Sliding Window Rate Limiter**: Limits the enqueue endpoint per IP (120 req/min by default) without restricting legitimate burst usage. |
 
 ---
 
@@ -56,6 +58,10 @@ Arbitrary shell execution is completely prevented:
 
 ## 4. Secret Management Best Practices
 
-1. **Never Commit Secrets**: The repository includes `.env.example` with dummy values. The `.gitignore` file strictly excludes `.env`, `*.key`, `*.pem`, and `*.db`.
-2. **Rotating Tokens**: The agent token can be rotated at any time by updating `AGENT_AUTH_TOKEN` in the `.env` file on both the cloud broker and the Windows laptop, followed by an agent restart.
-3. **Zero Windows Credentials**: The system never requires, prompts for, or stores your Windows account password.
+1. **Never Commit Secrets**: The repository includes `.env.example` with blank required credentials. The `.gitignore` file strictly excludes `.env`, `*.key`, `*.pem`, and `*.db`.
+2. **Required Production Configuration**: Set `AGENT_AUTH_TOKEN`, `ALEXA_SKILL_ID`, `ALEXA_VERIFY_SIGNATURE=true`, `DASHBOARD_USERNAME`, and `DASHBOARD_PASSWORD` in Render. The agent token must also be set privately in the Windows Agent's `.env`; use the same randomly generated value on both sides.
+3. **Rotating Tokens**: Rotate the agent token by updating `AGENT_AUTH_TOKEN` in Render and in the Windows Agent's private `.env`, then restart the agent.
+4. **No Secrets in URLs**: WebSocket authentication uses the `Authorization: Bearer` header. Never put tokens in `BROKER_WS_URL` query parameters.
+5. **Zero Windows Credentials**: The system never requires, prompts for, or stores your Windows account password.
+
+The broker currently stores records in SQLite. On Render, use a persistent disk for the SQLite file if command history must survive restarts; a PostgreSQL URL is not supported by the current SQLite-only database layer.

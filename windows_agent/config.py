@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Dict, Optional
 import sys
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from dotenv import load_dotenv
 
 # Load .env file from workspace root, current directory, or exe directory
@@ -86,8 +86,38 @@ def parse_approved_websites(raw: str) -> Dict[str, str]:
     return websites or default_sites
 
 
+def _required_agent_auth_token() -> str:
+    token = os.getenv("AGENT_AUTH_TOKEN")
+    if not token:
+        raise ValueError("AGENT_AUTH_TOKEN is required")
+    return token
+
+
+def _validate_agent_auth_token(token: str) -> str:
+    try:
+        token.encode("ascii")
+    except UnicodeEncodeError:
+        raise ValueError("AGENT_AUTH_TOKEN must contain only ASCII characters")
+    if (
+        len(token) < 32
+        or len(set(token)) < 8
+        or token.casefold()
+        in {
+            "development-secret-token",
+            "change-this-to-a-very-strong-random-token-min-32-chars",
+            "your-secure-token-here",
+        }
+    ):
+        raise ValueError(
+            "AGENT_AUTH_TOKEN must be a non-default secret with adequate character diversity"
+        )
+    return token
+
+
 class AgentConfig(BaseModel):
     """Runtime configuration for the Windows Agent."""
+
+    model_config = ConfigDict(hide_input_in_errors=True, validate_default=True)
 
     agent_id: str = Field(default_factory=lambda: os.getenv("AGENT_ID", "windows-laptop-primary"))
     broker_api_url: str = Field(
@@ -96,7 +126,11 @@ class AgentConfig(BaseModel):
     broker_ws_url: str = Field(
         default_factory=lambda: os.getenv("BROKER_WS_URL", "wss://alexa-windows-broker.onrender.com/ws/agent")
     )
-    auth_token: str = Field(default_factory=lambda: os.getenv("AGENT_AUTH_TOKEN", "development-secret-token"))
+    auth_token: str = Field(
+        default_factory=_required_agent_auth_token,
+        min_length=32,
+        repr=False,
+    )
     poll_interval_seconds: float = Field(
         default_factory=lambda: float(os.getenv("AGENT_POLL_INTERVAL_SECONDS", "2.0"))
     )
@@ -118,12 +152,14 @@ class AgentConfig(BaseModel):
     log_level: str = Field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO"))
     log_file_path: Optional[str] = Field(default_factory=lambda: os.getenv("LOG_FILE_PATH", "./logs/windows_agent.log"))
 
+    @field_validator("auth_token")
+    @classmethod
+    def validate_auth_token(cls, value: str) -> str:
+        return _validate_agent_auth_token(value)
+
     def validate_security(self) -> None:
         """Validates that critical security tokens are not set to unsafe placeholders in production."""
-        if self.auth_token in ["change-this-to-a-very-strong-random-token-min-32-chars", ""]:
-            raise ValueError(
-                "AGENT_AUTH_TOKEN must be configured with a secure non-default secret in .env"
-            )
+        _validate_agent_auth_token(self.auth_token)
 
 
 # Global singleton configuration loader

@@ -90,3 +90,16 @@ def command_broker(queue_manager, memory_db):
 def alexa_handler(command_broker):
     """Provides an AlexaSkillHandler."""
     return AlexaSkillHandler(broker=command_broker)
+
+
+@pytest.fixture
+def secure_cloud_config():
+    """Provides explicit non-production credentials for cloud security tests."""
+    return CloudConfig(
+        _env_file=None,
+        AGENT_AUTH_TOKEN="test-agent-auth-token-with-strong-length",
+        ALEXA_SKILL_ID="amzn1.ask.skill.test-skill-1234",
+        ALEXA_VERIFY_SIGNATURE=True,
+        DASHBOARD_USERNAME="test-operator",
+        DASHBOARD_PASSWORD="test-dashboard-password-long-enough",
+    )

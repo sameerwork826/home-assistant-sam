@@ -19,20 +19,14 @@ def build_executable() -> Path:
     print("Building Standalone Alexa Windows Controller (.EXE)...")
     print("=" * 60)
 
-    # Terminate any running instances before rebuilding to avoid Windows file locks
-    if sys.platform == "win32":
-        try:
-            subprocess.run(["taskkill", "/F", "/IM", "AlexaWindowsController.exe"], capture_output=True)
-        except Exception:
-            pass
-
     icon_path = PROJECT_ROOT / "assets" / "icon.ico"
     assets_dir = PROJECT_ROOT / "assets"
     custom_cmds = PROJECT_ROOT / "custom_commands.json"
     ui_settings_file = PROJECT_ROOT / "ui_settings.json"
-    env_file = PROJECT_ROOT / ".env"
+    env_example = PROJECT_ROOT / ".env.example"
     alexa_skill_dir = PROJECT_ROOT / "alexa_skill"
     entry_point = PROJECT_ROOT / "windows_agent" / "main.py"
+    release_dir = PROJECT_ROOT / "dist" / "PCCommanderAgent"
 
     pyinstaller_cmd = [
         sys.executable,
@@ -40,6 +34,9 @@ def build_executable() -> Path:
         "PyInstaller",
         "--noconfirm",
         "--onedir",
+        f"--distpath={release_dir}",
+        f"--workpath={release_dir / 'build'}",
+        f"--specpath={release_dir}",
         "--windowed",
         "--name", "AlexaWindowsController",
         f"--icon={icon_path}",
@@ -64,18 +61,18 @@ def build_executable() -> Path:
     if result.returncode != 0:
         raise RuntimeError("PyInstaller build failed with non-zero exit code.")
 
-    exe_dir = PROJECT_ROOT / "dist" / "AlexaWindowsController"
+    exe_dir = release_dir / "AlexaWindowsController"
     exe_path = exe_dir / "AlexaWindowsController.exe"
 
     if not exe_path.exists():
         raise FileNotFoundError(f"Expected executable not found at {exe_path}")
 
-    # Ensure assets, custom_commands.json, ui_settings.json, and alexa_skill are present in the dist directory
+    # Ensure runtime assets and the non-secret environment template are available beside the executable.
     shutil.copy2(custom_cmds, exe_dir / "custom_commands.json")
     if ui_settings_file.exists():
         shutil.copy2(ui_settings_file, exe_dir / "ui_settings.json")
-    if env_file.exists():
-        shutil.copy2(env_file, exe_dir / ".env")
+    if env_example.exists():
+        shutil.copy2(env_example, exe_dir / ".env.example")
     if alexa_skill_dir.exists():
         shutil.copytree(alexa_skill_dir, exe_dir / "alexa_skill", dirs_exist_ok=True)
 
@@ -86,6 +83,7 @@ def build_executable() -> Path:
 
     print(f"\n[SUCCESS] Executable built successfully:")
     print(f"  EXE Location: {exe_path}")
+    print("  Before launch, copy .env.example to .env and configure the broker URLs and agent token.")
     return exe_path
 
 

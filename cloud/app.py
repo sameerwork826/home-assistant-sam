@@ -4,14 +4,14 @@ Mounts REST endpoints, Alexa Skills Kit webhook, and WebSocket server.
 """
 
 import json
+import secrets
 import time
-from typing import Dict, Any, List, Optional
+from typing import Optional
 from contextlib import asynccontextmanager
 
 from fastapi import (
     FastAPI,
     Request,
-    Response,
     WebSocket,
     WebSocketDisconnect,
     Depends,
@@ -19,8 +19,7 @@ from fastapi import (
     status,
     Query,
 )
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 
 from cloud.config import CloudConfig, get_cloud_config
 from cloud.database import Database
@@ -34,8 +33,6 @@ from cloud.models import (
     EnqueueCommandResponse,
     AgentResultPayload,
     AgentHeartbeatPayload,
-    AgentStatusInfo,
-    CommandStatus,
 )
 from cloud.logging_config import setup_logger
 
@@ -79,15 +76,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
 # ==============================================================================
 # Health and Diagnostics
 # ==============================================================================
@@ -120,7 +108,7 @@ async def root_info():
 async def alexa_webhook(request: Request, config: CloudConfig = Depends(get_cloud_config)):
     """
     Receives and processes incoming Alexa Skills Kit JSON requests.
-    Validates Amazon ASK cryptographic signatures unless disabled for development.
+    Validates Amazon ASK cryptographic signatures before processing requests.
     """
     raw_body = await request.body()
     db, qm, broker, alexa_handler = get_services()
@@ -130,7 +118,6 @@ async def alexa_webhook(request: Request, config: CloudConfig = Depends(get_clou
         request=request,
         raw_body=raw_body,
         expected_skill_id=config.alexa_skill_id,
-        enforce_signature=config.alexa_verify_signature,
     )
 
     # Route and process verified request
@@ -174,7 +161,11 @@ async def enqueue_command(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ex))
 
 
-@app.get("/api/v1/commands/{execution_id}", tags=["Commands"])
+@app.get(
+    "/api/v1/commands/{execution_id}",
+    dependencies=[Depends(verify_dashboard_auth)],
+    tags=["Commands"],
+)
 async def get_command_status(execution_id: str):
     """Retrieves current status and execution outcome for a command."""
     db, qm, _, _ = get_services()
@@ -186,7 +177,11 @@ async def get_command_status(execution_id: str):
     return cmd
 
 
-@app.get("/api/v1/commands", tags=["Commands"])
+@app.get(
+    "/api/v1/commands",
+    dependencies=[Depends(verify_dashboard_auth)],
+    tags=["Commands"],
+)
 async def list_recent_commands(limit: int = 50):
     """Lists recent commands from the persistent database."""
     db, _, _, _ = get_services()
@@ -256,7 +251,11 @@ async def agent_heartbeat(
     return {"status": "acknowledged"}
 
 
-@app.get("/api/v1/agents", tags=["Agent Polling"])
+@app.get(
+    "/api/v1/agents",
+    dependencies=[Depends(verify_dashboard_auth)],
+    tags=["Agent Polling"],
+)
 async def list_agents():
     """Lists registered agents and online/offline status."""
     db, qm, broker, _ = get_services()
@@ -271,7 +270,6 @@ async def list_agents():
 @app.websocket("/ws/agent")
 async def agent_websocket_endpoint(
     websocket: WebSocket,
-    token: Optional[str] = Query(None),
     agent_id_param: Optional[str] = Query(None, alias="agent_id"),
     config: CloudConfig = Depends(get_cloud_config),
 ):
@@ -279,12 +277,17 @@ async def agent_websocket_endpoint(
     Persistent outbound WebSocket connection initiated by the Windows Agent.
     Sub-second command push, heartbeat telemetry, and immediate result returns.
     """
-    # Authenticate token from query parameter or headers
+    # Authenticate only from the Authorization header; credentials in URLs can be logged.
     auth_header = websocket.headers.get("authorization", "")
-    bearer_token = auth_header.replace("Bearer ", "").strip() if auth_header else ""
-    provided_token = token or bearer_token
-
-    if not provided_token or provided_token != config.agent_auth_token:
+    scheme, separator, provided_token = auth_header.partition(" ")
+    if (
+        not separator
+        or scheme.casefold() != "bearer"
+        or not secrets.compare_digest(
+            provided_token.encode("utf-8"),
+            config.agent_auth_token.encode("utf-8"),
+        )
+    ):
         logger.warning("Rejected WebSocket connection: invalid authentication token.")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
