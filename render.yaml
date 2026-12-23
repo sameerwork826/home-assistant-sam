@@ -10,13 +10,18 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
+
       - key: AGENT_AUTH_TOKEN
-        value: development-secret-token
+        sync: false
+
       - key: ALEXA_VERIFY_SIGNATURE
-        value: "false"
+        value: "true"
+
       - key: ALEXA_SKILL_ID
         value: amzn1.ask.skill.e0eea847-602a-4ce9-bcb5-bb89b07736fc
+
       - key: DASHBOARD_USERNAME
-        value: admin
+        sync: false
+
       - key: DASHBOARD_PASSWORD
-        generateValue: true
+        sync: false

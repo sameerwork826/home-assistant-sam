@@ -35,6 +35,26 @@ async def test_alexa_launch_request(alexa_handler, sample_utterances):
     assert "reprompt" in res["response"]
 
 
+@pytest.mark.asyncio
+async def test_session_ended_request_returns_complete_response(alexa_handler):
+    response = await alexa_handler.handle_request(
+        {
+            "request": {
+                "type": "SessionEndedRequest",
+                "reason": "USER_INITIATED",
+            },
+            "session": {},
+        }
+    )
+
+    assert response["version"] == "1.0"
+    assert response["response"]["outputSpeech"] == {
+        "type": "PlainText",
+        "text": "Goodbye.",
+    }
+    assert response["response"]["shouldEndSession"] is True
+
+
 def test_interaction_model_uses_pc_commander_invocation():
     model_path = (
         Path(__file__).resolve().parent.parent
@@ -106,6 +126,92 @@ async def test_alexa_open_website(alexa_handler, sample_utterances):
 
     speech = res["response"]["outputSpeech"]["text"]
     assert "open_website" in speech or "queued" in speech or "dispatched" in speech
+
+
+@pytest.mark.asyncio
+async def test_open_website_intent_reads_model_slot_and_resolution(
+    alexa_handler, monkeypatch
+):
+    monkeypatch.setattr(alexa_handler.broker, "is_agent_online", lambda _: True)
+    dispatch = AsyncMock(
+        return_value=SimpleNamespace(
+            status=CommandStatus.SUCCEEDED,
+            result_message="Confirmed by agent.",
+        )
+    )
+    monkeypatch.setattr(alexa_handler.broker, "dispatch_command", dispatch)
+
+    response = await alexa_handler.handle_request(
+        {
+            "session": {"attributes": {}},
+            "request": {
+                "type": "IntentRequest",
+                "intent": {
+                    "name": "OpenWebsiteIntent",
+                    "slots": {
+                        "WebsiteName": {
+                            "name": "WebsiteName",
+                            "value": "youtube.com",
+                            "resolutions": {
+                                "resolutionsPerAuthority": [
+                                    {
+                                        "values": [
+                                            {"value": {"name": "youtube"}}
+                                        ]
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                },
+            },
+        }
+    )
+
+    dispatch.assert_awaited_once_with(
+        command_id="open_website",
+        parameters={"website_name": "youtube"},
+        agent_id="windows-laptop-primary",
+        wait_for_result=True,
+        wait_timeout=5.0,
+    )
+    assert response["response"]["outputSpeech"]["text"] == (
+        "Done. Taking you there now."
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "slots",
+    [
+        {},
+        {"website": {"name": "website", "value": "youtube.com"}},
+    ],
+)
+async def test_open_website_intent_prompts_when_model_slot_is_missing(
+    alexa_handler, monkeypatch, slots
+):
+    dispatch = AsyncMock()
+    monkeypatch.setattr(alexa_handler.broker, "dispatch_command", dispatch)
+
+    response = await alexa_handler.handle_request(
+        {
+            "session": {"attributes": {}},
+            "request": {
+                "type": "IntentRequest",
+                "intent": {
+                    "name": "OpenWebsiteIntent",
+                    "slots": slots,
+                },
+            },
+        }
+    )
+
+    assert response["response"]["outputSpeech"]["text"].startswith(
+        "Which website would you like to open?"
+    )
+    assert response["response"]["shouldEndSession"] is False
+    dispatch.assert_not_awaited()
 
 
 @pytest.mark.asyncio

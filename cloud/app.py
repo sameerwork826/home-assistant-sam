@@ -19,14 +19,18 @@ from fastapi import (
     status,
     Query,
 )
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from cloud.config import CloudConfig, get_cloud_config
 from cloud.database import Database
 from cloud.queue_manager import QueueManager
 from cloud.command_broker import CommandBroker
 from cloud.alexa_verification import verify_alexa_request
-from cloud.alexa_handler import AlexaSkillHandler
+from cloud.alexa_handler import (
+    AlexaSkillHandler,
+    build_alexa_response,
+    validate_alexa_response,
+)
 from cloud.auth import verify_agent_token, verify_dashboard_auth, rate_limit_dependency
 from cloud.models import (
     EnqueueCommandRequest,
@@ -111,7 +115,6 @@ async def alexa_webhook(request: Request, config: CloudConfig = Depends(get_clou
     Validates Amazon ASK cryptographic signatures before processing requests.
     """
     raw_body = await request.body()
-    db, qm, broker, alexa_handler = get_services()
 
     # Cryptographic request verification
     verified_data = await verify_alexa_request(
@@ -120,9 +123,17 @@ async def alexa_webhook(request: Request, config: CloudConfig = Depends(get_clou
         expected_skill_id=config.alexa_skill_id,
     )
 
-    # Route and process verified request
-    response_payload = await alexa_handler.handle_request(verified_data)
-    return response_payload
+    try:
+        _, _, _, alexa_handler = get_services()
+        response_payload = await alexa_handler.handle_request(verified_data)
+        return JSONResponse(content=validate_alexa_response(response_payload))
+    except Exception:
+        logger.exception("Failed to process Alexa request.")
+        error_payload = build_alexa_response(
+            "I couldn't process that request. Please try again.",
+            should_end_session=True,
+        )
+        return JSONResponse(content=validate_alexa_response(error_payload))
 
 
 # ==============================================================================

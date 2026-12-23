@@ -13,6 +13,44 @@ from cloud.logging_config import setup_logger
 logger = setup_logger("alexa_handler")
 
 
+def validate_alexa_response(payload: Any) -> Dict[str, Any]:
+    if not isinstance(payload, dict) or payload.get("version") != "1.0":
+        raise ValueError("Alexa response must use version 1.0")
+
+    response = payload.get("response")
+    if not isinstance(response, dict):
+        raise ValueError("Alexa response object is missing")
+
+    def validate_speech(speech: Any) -> None:
+        if not isinstance(speech, dict):
+            raise ValueError("Alexa outputSpeech object is missing")
+        speech_type = speech.get("type")
+        text_field = {"PlainText": "text", "SSML": "ssml"}.get(speech_type)
+        if (
+            not text_field
+            or not isinstance(speech.get(text_field), str)
+            or not speech[text_field].strip()
+        ):
+            raise ValueError("Alexa outputSpeech must contain non-empty PlainText or SSML")
+
+    validate_speech(response.get("outputSpeech"))
+    if not isinstance(response.get("shouldEndSession"), bool):
+        raise ValueError("Alexa shouldEndSession must be a boolean")
+
+    reprompt = response.get("reprompt")
+    if reprompt is not None:
+        if not isinstance(reprompt, dict):
+            raise ValueError("Alexa reprompt must be an object")
+        validate_speech(reprompt.get("outputSpeech"))
+
+    if "sessionAttributes" in payload and not isinstance(
+        payload["sessionAttributes"], dict
+    ):
+        raise ValueError("Alexa sessionAttributes must be an object")
+
+    return payload
+
+
 def build_alexa_response(
     speech_text: str,
     reprompt_text: Optional[str] = None,
@@ -46,11 +84,11 @@ def build_alexa_response(
             }
         }
 
-    return response
+    return validate_alexa_response(response)
 
 
 class AlexaSkillHandler:
-    """Processes verified Alexa Skill requests and interfaces with CommandBroker."""
+    """Processes Alexa payloads and interfaces with CommandBroker."""
 
     def __init__(self, broker: CommandBroker) -> None:
         self.broker = broker
@@ -315,4 +353,4 @@ class AlexaSkillHandler:
         """Handles SessionEndedRequest."""
         reason = request_obj.get("reason", "USER_INITIATED")
         logger.info(f"Alexa session ended. Reason: {reason}")
-        return {"version": "1.0", "response": {}}
+        return build_alexa_response("Goodbye.", should_end_session=True)

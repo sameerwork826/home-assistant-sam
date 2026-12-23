@@ -9,7 +9,9 @@ Also verifies rapid command succession with no 60-second cooldown.
 import json
 import time
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient, ASGITransport
+import cloud.app as cloud_app_module
 from cloud.app import app
 from cloud.models import CommandStatus
 
@@ -43,6 +45,150 @@ def override_test_settings(monkeypatch, tmp_path):
     cloud.app._queue_manager = None
     cloud.app._broker = None
     cloud.app._alexa_handler = None
+
+
+def _alexa_request(request_type, intent=None):
+    request = {
+        "type": request_type,
+        "requestId": "request-response-test",
+        "timestamp": "2026-10-20T14:00:00Z",
+    }
+    if intent is not None:
+        request["intent"] = intent
+    return {
+        "version": "1.0",
+        "session": {
+            "new": request_type == "LaunchRequest",
+            "sessionId": "session-response-test",
+            "application": {"applicationId": TEST_SKILL_ID},
+            "attributes": {},
+        },
+        "request": request,
+    }
+
+
+@pytest.mark.asyncio
+async def test_alexa_launch_webhook_returns_valid_json_response():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/alexa", json=_alexa_request("LaunchRequest"))
+
+    welcome = (
+        "PC Commander online. Your workstation is connected and ready. "
+        "I can launch applications, navigate websites, manage your computer, "
+        "and check your system status. Just tell me what you need. "
+        "Your command, my execution. What are we doing today?"
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].split(";")[0] == "application/json"
+    assert response.json() == {
+        "version": "1.0",
+        "sessionAttributes": {},
+        "response": {
+            "outputSpeech": {"type": "PlainText", "text": welcome},
+            "card": {
+                "type": "Simple",
+                "title": "PC Commander - Ready",
+                "content": welcome,
+            },
+            "shouldEndSession": False,
+            "reprompt": {
+                "outputSpeech": {
+                    "type": "PlainText",
+                    "text": "What would you like me to do on your workstation?",
+                }
+            },
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_alexa_intent_and_fallback_webhook_responses_are_valid():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        intent_response = await client.post(
+            "/alexa",
+            json=_alexa_request(
+                "IntentRequest",
+                {"name": "OpenChromeIntent", "slots": {}},
+            ),
+        )
+        fallback_response = await client.post(
+            "/alexa",
+            json=_alexa_request(
+                "IntentRequest",
+                {"name": "AMAZON.FallbackIntent", "slots": {}},
+            ),
+        )
+
+    for response in (intent_response, fallback_response):
+        body = response.json()
+        assert response.status_code == 200
+        assert response.headers["content-type"].split(";")[0] == "application/json"
+        assert body["version"] == "1.0"
+        assert body["response"]["outputSpeech"]["type"] in {"PlainText", "SSML"}
+        assert body["response"]["outputSpeech"].get("text") or body["response"]["outputSpeech"].get("ssml")
+        assert isinstance(body["response"]["shouldEndSession"], bool)
+
+    assert "can't reach your workstation" in intent_response.json()["response"]["outputSpeech"]["text"]
+    fallback = fallback_response.json()["response"]
+    assert fallback["outputSpeech"]["text"] == (
+        "I didn't recognise that command. Tell me what you'd like me to do."
+    )
+    assert fallback["reprompt"]["outputSpeech"]["type"] == "PlainText"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure_mode", ["exception", "invalid_shape", "serialization"])
+async def test_alexa_webhook_returns_valid_error_response(monkeypatch, failure_mode):
+    class BrokenAlexaHandler:
+        async def handle_request(self, payload):
+            if failure_mode == "exception":
+                raise RuntimeError("internal processing details")
+            if failure_mode == "invalid_shape":
+                return {"version": "1.0", "response": {}}
+            return {
+                "version": "1.0",
+                "response": {
+                    "outputSpeech": {"type": "PlainText", "text": "hello"},
+                    "shouldEndSession": True,
+                },
+                "unserializable": object(),
+            }
+
+    monkeypatch.setattr(
+        cloud_app_module,
+        "get_services",
+        lambda: (None, None, None, BrokenAlexaHandler()),
+    )
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/alexa", json=_alexa_request("LaunchRequest"))
+
+    body = response.json()
+    assert response.status_code == 200
+    assert response.headers["content-type"].split(";")[0] == "application/json"
+    assert body["version"] == "1.0"
+    assert body["response"]["outputSpeech"] == {
+        "type": "PlainText",
+        "text": "I couldn't process that request. Please try again.",
+    }
+    assert body["response"]["shouldEndSession"] is True
+    assert "internal processing details" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_alexa_webhook_preserves_signature_verification_rejections(monkeypatch):
+    async def reject_request(*args, **kwargs):
+        raise HTTPException(status_code=400, detail="Invalid signature")
+
+    monkeypatch.setattr(cloud_app_module, "verify_alexa_request", reject_request)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/alexa", json=_alexa_request("LaunchRequest"))
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid signature"}
 
 
 @pytest.mark.asyncio

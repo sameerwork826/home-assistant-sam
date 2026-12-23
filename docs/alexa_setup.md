@@ -95,3 +95,36 @@ Because your Amazon Developer account is the same account signed into your physi
    * *"Alexa, ask PC Commander to lock the computer."*
    * *"Alexa, ask PC Commander for its status."*
 2. Commands execute on your laptop in sub-second time!
+
+### C. Local Manual JSON Harness
+
+For unsigned manual JSON payloads, use the local CLI harness. It invokes the same `AlexaSkillHandler` as `/alexa`, but does not start an HTTP server, access the network, or connect to a Windows Agent. Production `/alexa` continues to require Amazon signature verification.
+
+Pipe a LaunchRequest to the harness:
+
+```powershell
+@'
+{
+  "version": "1.0",
+  "session": {"attributes": {}},
+  "request": {"type": "LaunchRequest"}
+}
+'@ | .\.venv\Scripts\python.exe scripts\local_alexa_harness.py
+```
+
+Test an intent with local-only simulated command success (no command is executed):
+
+```powershell
+@'
+{
+  "version": "1.0",
+  "session": {"attributes": {}},
+  "request": {
+    "type": "IntentRequest",
+    "intent": {"name": "OpenChromeIntent", "slots": {}}
+  }
+}
+'@ | .\.venv\Scripts\python.exe scripts\local_alexa_harness.py --simulate-agent
+```
+
+Replace `OpenChromeIntent` with any configured intent. Provide slot values under `intent.slots` for intents such as `OpenWebsiteIntent` and `RunCustomCommandIntent`. The harness prints the Alexa response JSON to standard output. `--simulate-agent` only simulates the broker result; it never sends commands to the Windows Agent.
