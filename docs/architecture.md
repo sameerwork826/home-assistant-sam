@@ -11,7 +11,7 @@ The **Alexa-to-Windows Command Execution System** is a self-hosted, private alte
 
  [ Amazon Echo / Alexa Device ]
                |
-               | (Spoken: "Alexa, ask My PC to open Chrome")
+               | (Spoken: "Alexa, ask PC Commander to open Chrome")
                v
  [ Amazon Alexa Voice Service ]
                |

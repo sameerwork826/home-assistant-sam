@@ -93,11 +93,11 @@ Just like TriggerCMD, you don't need to write code to add new voice triggers. Yo
 
 ### Triggering via Voice with Alexa:
 Once saved, you can immediately say to any Amazon Echo or Alexa device:
-* *"Alexa, ask My PC to run Notepad"*
-* *"Alexa, ask My PC to run Calculator"*
-* *"Alexa, ask My PC to run Steam"*
-* *"Alexa, ask My PC to trigger {YourTriggerName}"*
-* *"Alexa, ask My PC to start {YourTriggerName}"*
+* *"Alexa, ask PC Commander to run Notepad"*
+* *"Alexa, ask PC Commander to run Calculator"*
+* *"Alexa, ask PC Commander to run Steam"*
+* *"Alexa, ask PC Commander to trigger {YourTriggerName}"*
+* *"Alexa, ask PC Commander to start {YourTriggerName}"*
 
 The command executes instantly on your Windows laptop desktop!
 
@@ -131,16 +131,16 @@ In addition to custom commands, the system includes 10 hardened core operating s
 
 | Command ID | Voice Utterance Example | Risk Level | Confirmation | Action |
 | :--- | :--- | :---: | :---: | :--- |
-| `open_chrome` | *"Alexa, ask My PC to open Chrome"* | Low | No | Launches Google Chrome |
-| `open_vscode` | *"Alexa, ask My PC to open VS Code"* | Low | No | Launches Visual Studio Code |
-| `open_website` | *"Alexa, ask My PC to open YouTube"* | Low | No | Opens allowlisted URL in browser |
-| `lock_pc` | *"Alexa, ask My PC to lock the computer"* | Low | No | Locks Windows workstation |
-| `shutdown_pc` | *"Alexa, ask My PC to shut down my computer"* | High | **Yes** | 60s delayed shutdown (with abort) |
-| `restart_pc` | *"Alexa, ask My PC to restart my computer"* | High | **Yes** | 60s delayed restart (with abort) |
-| `sleep_pc` | *"Alexa, ask My PC to put the computer to sleep"* | Medium | No | Suspends Windows workstation |
-| `cancel_shutdown` | *"Alexa, ask My PC to cancel shutdown"* | Low | No | Cancels scheduled shutdown |
-| `pc_status` | *"Alexa, ask My PC for its status"* | Low | No | Reports uptime, lock state, session |
-| `command_status` | *"Alexa, ask My PC did the last command work"* | Low | No | Reports last execution outcome |
+| `open_chrome` | *"Alexa, ask PC Commander to open Chrome"* | Low | No | Launches Google Chrome |
+| `open_vscode` | *"Alexa, ask PC Commander to open VS Code"* | Low | No | Launches Visual Studio Code |
+| `open_website` | *"Alexa, ask PC Commander to open YouTube"* | Low | No | Opens allowlisted URL in browser |
+| `lock_pc` | *"Alexa, ask PC Commander to lock the computer"* | Low | No | Locks Windows workstation |
+| `shutdown_pc` | *"Alexa, ask PC Commander to shut down my computer"* | High | **Yes** | 60s delayed shutdown (with abort) |
+| `restart_pc` | *"Alexa, ask PC Commander to restart my computer"* | High | **Yes** | 60s delayed restart (with abort) |
+| `sleep_pc` | *"Alexa, ask PC Commander to put the computer to sleep"* | Medium | No | Suspends Windows workstation |
+| `cancel_shutdown` | *"Alexa, ask PC Commander to cancel shutdown"* | Low | No | Cancels scheduled shutdown |
+| `pc_status` | *"Alexa, ask PC Commander for its status"* | Low | No | Reports uptime, lock state, session |
+| `command_status` | *"Alexa, ask PC Commander did the last command work"* | Low | No | Reports last execution outcome |
 
 ---
 
@@ -149,7 +149,7 @@ In addition to custom commands, the system includes 10 hardened core operating s
 ```
  [ Alexa Smart Speaker / Echo ]
                |
-               v (Spoken: "Alexa, ask My PC to run Notepad")
+               v (Spoken: "Alexa, ask PC Commander to run Notepad")
  [ Amazon Alexa Voice Service ]
                |
                v (HTTPS POST with RSA-SHA256 Amazon Signature Verification)
@@ -243,17 +243,17 @@ See [docs/cloud_deployment.md](file:///c:/Users/nande/Desktop/projects/home-assi
 
 1. Sign in to the [Amazon Alexa Developer Console](https://developer.amazon.com/alexa/console/ask).
 2. Click **Create Skill**:
-   * **Skill Name**: `My PC Controller`
-   * **Invocation Name**: `my pc`
+   * **Skill Name**: `PC Commander`
+   * **Invocation Name**: `pc commander`
    * **Model**: `Custom`
    * **Hosting**: `Provision your own`
 3. Under **Interaction Model** > **JSON Editor**, paste the contents of [alexa_skill/interaction_model/en-US.json](file:///c:/Users/nande/Desktop/projects/home-assistant-sam/alexa_skill/interaction_model/en-US.json), save, and click **Build Model**.
 4. Under **Endpoint**, select **HTTPS**, enter your cloud URL (e.g. `https://my-broker.onrender.com/alexa`), and select the wildcard SSL certificate option.
 5. In the **Test** tab, change test mode to **Development**.
 6. Try speaking or typing:
-   * *"ask my pc to open chrome"*
-   * *"ask my pc to run notepad"*
-   * *"ask my pc to check status"*
+   * *"ask pc commander to open chrome"*
+   * *"ask pc commander to run notepad"*
+   * *"ask pc commander to check status"*
 
 See [docs/alexa_setup.md](file:///c:/Users/nande/Desktop/projects/home-assistant-sam/docs/alexa_setup.md) for detailed step-by-step instructions.
 

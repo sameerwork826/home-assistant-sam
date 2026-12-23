@@ -17,7 +17,7 @@ This guide walks you through creating and configuring your custom Alexa Skill in
 1. Sign in to the [Amazon Alexa Developer Console](https://developer.amazon.com/alexa/console/ask).
 2. Click the blue **Create Skill** button on the right.
 3. In the creation wizard:
-   * **Skill name**: `My PC Controller` (or any name you prefer).
+   * **Skill name**: `PC Commander`.
    * **Primary locale**: `English (US)` (or your preferred English dialect).
    * **Experience**: Choose **Other**, then select **Custom**.
    * **Hosting service**: Choose **Provision your own** (do NOT choose Alexa-Hosted Python, because Alexa-Hosted functions are short-lived AWS Lambda workers that cannot maintain persistent WebSockets to your laptop).
@@ -31,7 +31,7 @@ This guide walks you through creating and configuring your custom Alexa Skill in
 1. In the left navigation sidebar, click **Invocations** > **Skill Invocation Name**.
 2. Set **Skill Invocation Name** to:
    ```
-   my pc
+   pc commander
    ```
    *(Amazon rules: Must be 2 or more words, lower case, no punctuation).*
 3. Click **Save Model**.
@@ -83,15 +83,15 @@ This guide walks you through creating and configuring your custom Alexa Skill in
 1. In the top navigation bar, click the **Test** tab.
 2. In the dropdown "Skill testing is enabled in:", change **Off** to **Development**.
 3. In the input box on the left, try typing:
-   * `open my pc` -> Alexa responds with the welcome message and asks what to do.
-   * `ask my pc to open chrome` -> Alexa launches Chrome on your laptop.
-   * `ask my pc to check status` -> Alexa reports your laptop's online status and uptime.
-   * `ask my pc to shut down my computer` -> Alexa asks for confirmation. Reply: `yes`.
+   * `open pc commander` -> Alexa responds with the welcome message and asks what to do.
+   * `ask pc commander to open chrome` -> Alexa launches Chrome on your laptop.
+   * `ask pc commander to check status` -> Alexa reports your laptop's online status and uptime.
+   * `ask pc commander to shut down my computer` -> Alexa asks for confirmation. Reply: `yes`.
 
 ### B. Testing on Your Physical Alexa Device
 Because your Amazon Developer account is the same account signed into your physical Echo device, the skill automatically appears under **Your Skills** > **Dev** in your Alexa mobile app!
 1. Stand near your smart speaker and say:
-   * *"Alexa, ask My PC to open Chrome."*
-   * *"Alexa, ask My PC to lock the computer."*
-   * *"Alexa, ask My PC for its status."*
+   * *"Alexa, ask PC Commander to open Chrome."*
+   * *"Alexa, ask PC Commander to lock the computer."*
+   * *"Alexa, ask PC Commander for its status."*
 2. Commands execute on your laptop in sub-second time!

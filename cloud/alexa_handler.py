@@ -17,7 +17,7 @@ def build_alexa_response(
     speech_text: str,
     reprompt_text: Optional[str] = None,
     should_end_session: bool = True,
-    card_title: str = "My PC",
+    card_title: str = "PC Commander",
     session_attributes: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Generates standard Amazon Alexa Skills Kit JSON response payload."""
@@ -74,23 +74,24 @@ class AlexaSkillHandler:
             return self._handle_session_ended(request_obj)
 
         return build_alexa_response(
-            "Unsupported request type received by My PC skill.",
+            "I couldn't process that request. Please try again.",
             should_end_session=True,
         )
 
     def _handle_launch(self) -> Dict[str, Any]:
-        """Handles invocation without intent: 'Alexa, open My PC'."""
+        """Handles invocation without intent: 'Alexa, open PC Commander'."""
         welcome = (
-            "Welcome to My PC. You can ask me to open Chrome, open VS Code, "
-            "lock the computer, put the computer to sleep, or check status. "
-            "What would you like to do?"
+            "PC Commander online. Your workstation is connected and ready. "
+            "I can launch applications, navigate websites, manage your computer, "
+            "and check your system status. Just tell me what you need. "
+            "Your command, my execution. What are we doing today?"
         )
-        reprompt = "What would you like me to do on your computer?"
+        reprompt = "What would you like me to do on your workstation?"
         return build_alexa_response(
             speech_text=welcome,
             reprompt_text=reprompt,
             should_end_session=False,
-            card_title="My PC - Ready",
+            card_title="PC Commander - Ready",
         )
 
     async def _handle_intent(
@@ -111,24 +112,19 @@ class AlexaSkillHandler:
 
         if intent_name == "AMAZON.HelpIntent":
             help_text = (
-                "You can say: open Chrome, open VS Code, lock the computer, "
-                "open YouTube, check status, or put the computer to sleep. "
-                "What would you like to do?"
+                "I can open Chrome or VS Code, navigate to a website, lock or "
+                "sleep your workstation, and check its status. What would you like?"
             )
             return build_alexa_response(
                 help_text,
-                reprompt_text="What would you like to do?",
+                reprompt_text="What should I take care of?",
                 should_end_session=False,
             )
 
         if intent_name == "AMAZON.FallbackIntent":
-            fallback_text = (
-                "Sorry, I didn't recognize that command for My PC. "
-                "You can ask me to open Chrome, lock the computer, or check PC status."
-            )
             return build_alexa_response(
-                fallback_text,
-                reprompt_text="Would you like to try another command?",
+                "I didn't recognise that command. Tell me what you'd like me to do.",
+                reprompt_text="What would you like me to do?",
                 should_end_session=False,
             )
 
@@ -239,7 +235,7 @@ class AlexaSkillHandler:
             )
 
         return build_alexa_response(
-            f"Command for intent '{intent_name}' is not recognized.",
+            "I didn't recognise that command. Tell me what you'd like me to do.",
             should_end_session=True,
         )
 
@@ -253,8 +249,8 @@ class AlexaSkillHandler:
         # Check if agent is currently reachable
         if not self.broker.is_agent_online(agent_id):
             return build_alexa_response(
-                "Your computer is currently offline or unreachable. "
-                "Please verify that your PC is turned on and the agent is running.",
+                "I can't reach your workstation right now. Please check whether "
+                "your Windows Agent is running.",
                 should_end_session=True,
             )
 
@@ -268,23 +264,50 @@ class AlexaSkillHandler:
         )
 
         if record.status == CommandStatus.SUCCEEDED:
-            msg = record.result_message or f"Command '{command_id}' completed successfully."
+            success_responses = {
+                "open_chrome": "Chrome is up. Your browsing station is ready.",
+                "open_vscode": "VS Code launched. Time to build something.",
+                "open_website": "Done. Taking you there now.",
+                "lock_pc": "Workstation secured. See you soon.",
+                "sleep_pc": "Putting your workstation to sleep. Goodnight.",
+                "cancel_shutdown": "Shutdown cancelled. Your workstation stays online.",
+                "restart_pc": "Restart command initiated. See you after reboot.",
+                "shutdown_pc": "Shutdown initiated. Your workstation is signing off.",
+            }
+            if command_id == "pc_status":
+                details = record.result_message or "Your system status is unavailable."
+                msg = f"Running a quick system check. Here's what I found. {details}"
+            elif (
+                command_id == "cancel_shutdown"
+                and record.result_message == "There is no scheduled shutdown to cancel."
+            ):
+                msg = "There's no scheduled shutdown to cancel. Your workstation stays online."
+            else:
+                msg = success_responses.get(
+                    command_id,
+                    record.result_message or "Done. Your command is complete.",
+                )
             return build_alexa_response(msg, should_end_session=True)
 
-        elif record.status == CommandStatus.FAILED:
-            msg = record.result_message or f"Command '{command_id}' failed to execute."
-            return build_alexa_response(msg, should_end_session=True)
-
-        elif record.status == CommandStatus.DISPATCHED:
-            # Operation was sent but took longer than 5 seconds (e.g. slow launch)
+        elif record.status in [
+            CommandStatus.FAILED,
+            CommandStatus.EXPIRED,
+            CommandStatus.CANCELLED,
+        ]:
             return build_alexa_response(
-                f"Command '{command_id}' was sent to your computer and is processing.",
+                "I couldn't complete that operation. Let's try again.",
+                should_end_session=True,
+            )
+
+        elif record.status in [CommandStatus.DISPATCHED, CommandStatus.RUNNING]:
+            return build_alexa_response(
+                "Your command has been sent to the workstation and is processing.",
                 should_end_session=True,
             )
 
         else:
             return build_alexa_response(
-                f"Command '{command_id}' is queued for execution.",
+                "Your command is queued for the workstation.",
                 should_end_session=True,
             )
 

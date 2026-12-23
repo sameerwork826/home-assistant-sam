@@ -6,7 +6,7 @@ This document provides the exact configuration required when creating or updatin
 
 ## 1. Skill Creation Settings
 
-* **Skill Name**: `My PC Controller` (or any friendly name)
+* **Skill Name**: `PC Commander`
 * **Default Language**: `English (US)`
 * **Model**: `Custom`
 * **Hosting**: `Provision your own` (Select this option so you can point to your own FastAPI HTTPS endpoint).
@@ -15,8 +15,8 @@ This document provides the exact configuration required when creating or updatin
 
 ## 2. Invocation Name
 
-* **Skill Invocation Name**: `my pc`
-* **Invocation Phrase**: "Alexa, ask My PC to..." / "Alexa, open My PC"
+* **Skill Invocation Name**: `pc commander`
+* **Invocation Phrase**: "Alexa, ask PC Commander to..." / "Alexa, open PC Commander"
 
 ---
 
@@ -64,8 +64,8 @@ This document provides the exact configuration required when creating or updatin
 1. Navigate to the **Test** tab in the Developer Console.
 2. Set "Skill testing is enabled in:" to **Development**.
 3. In the Alexa Simulator text box, try typing or speaking:
-   * `open my pc`
-   * `ask my pc to open chrome`
-   * `ask my pc to check status`
-   * `ask my pc to lock computer`
-   * `ask my pc to shut down computer` -> responds asking for confirmation -> type `yes`
+   * `open pc commander`
+   * `ask pc commander to open chrome`
+   * `ask pc commander to check status`
+   * `ask pc commander to lock computer`
+   * `ask pc commander to shut down computer` -> responds asking for confirmation -> type `yes`

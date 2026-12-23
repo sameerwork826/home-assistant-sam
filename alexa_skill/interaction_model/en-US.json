@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "my pc",
+      "invocationName": "pc commander",
       "types": [
         {
           "name": "PREDEFINED_WEBSITE_TYPE",

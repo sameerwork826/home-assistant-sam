@@ -8,7 +8,7 @@ Follow this 4-step workflow to add a new command.
 
 ## Example: Adding "Open Spotify"
 
-We will add a new command: **"Alexa, ask My PC to open Spotify."**
+We will add a new command: **"Alexa, ask PC Commander to open Spotify."**
 
 ---
 
